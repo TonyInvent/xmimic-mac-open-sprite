@@ -1,0 +1,122 @@
+{
+  "checkpoint": "ckpt_001000.npz",
+  "reference": {
+    "knee_deg": [
+      14.255999565124512,
+      14.255999565124512
+    ],
+    "shoulder_pitch_deg": [
+      110.0,
+      110.0
+    ],
+    "foot_center_xyz_mm": [
+      [
+        0.4,
+        0.038,
+        2.89
+      ],
+      [
+        0.4,
+        0.038,
+        2.89
+      ]
+    ],
+    "min_sole_z_mm": [
+      -3.051,
+      -3.051
+    ],
+    "pelvis_max_xy_mm": 4.0,
+    "joint_rmse_deg": 0.0,
+    "joint_limit_overshoot_deg": 0.0
+  },
+  "floor": {
+    "knee_deg": [
+      12.431,
+      10.567
+    ],
+    "shoulder_pitch_deg": [
+      113.585,
+      120.901
+    ],
+    "foot_center_xyz_mm": [
+      [
+        1.65,
+        4.979,
+        1.917
+      ],
+      [
+        2.424,
+        6.011,
+        2.303
+      ]
+    ],
+    "min_sole_z_mm": [
+      -3.051,
+      -3.051
+    ],
+    "pelvis_max_xy_mm": 23.06499751087114,
+    "joint_rmse_deg": 2.8149735266421763,
+    "joint_limit_overshoot_deg": 0.0,
+    "alive": true
+  },
+  "mounted": {
+    "knee_deg": [
+      12.733,
+      10.922
+    ],
+    "shoulder_pitch_deg": [
+      113.206,
+      120.666
+    ],
+    "foot_center_xyz_mm": [
+      [
+        47.712,
+        26.035,
+        4.386
+      ],
+      [
+        67.257,
+        28.067,
+        5.011
+      ]
+    ],
+    "min_sole_z_mm": [
+      127.528,
+      128.601
+    ],
+    "pelvis_max_xy_mm": 0.0,
+    "joint_rmse_deg": 3.0761453634388576,
+    "joint_limit_overshoot_deg": 0.0,
+    "contact_substeps": 0
+  },
+  "demo": {
+    "knee_deg": [
+      13.937,
+      13.942
+    ],
+    "shoulder_pitch_deg": [
+      112.874,
+      120.106
+    ],
+    "foot_center_xyz_mm": [
+      [
+        1.857,
+        7.969,
+        4.885
+      ],
+      [
+        1.81,
+        7.977,
+        4.89
+      ]
+    ],
+    "min_sole_z_mm": [
+      134.496,
+      134.502
+    ],
+    "pelvis_max_xy_mm": 0.0,
+    "joint_rmse_deg": 2.683333772569736,
+    "joint_limit_overshoot_deg": 0.0,
+    "contact_substeps": 0
+  }
+}

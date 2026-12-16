@@ -153,19 +153,28 @@ class Motion:
         return self.root_p[f], self.root_R[f], self.root_v[f], self.root_w[f], self.q[f], self.qd[f]
 
 
-def load_motion(motion_dir: str, kin, feet: list[int], margin: float = 0.015, vmax: float = 0.5, quant: float = 0.05) -> Motion:
-    """All *.csv clips of ``motion_dir`` in sorted order (blinkmimic.motion.MotionLib.from_dir plus set_ref_contact(feet))."""
-    files = sorted(glob.glob(os.path.join(motion_dir, "*.csv")))
-    assert files, f"no clips in {motion_dir}: run tools/download_data.sh first"
-    names = tuple(os.path.splitext(os.path.basename(f))[0] for f in files)
+def load_motion(motion_dir: str, kin, feet: list[int], margin: float = 0.015, vmax: float = 0.5, quant: float = 0.05, *, robot="g1") -> Motion:
+    """Load sorted G1 CSV clips or an ordered 50 Hz OpenSprite bank and label foot contacts."""
+    if robot == "opensprite":
+        from .mac.opensprite import clips
+        entries = clips(motion_dir)
+    else:
+        files = sorted(glob.glob(os.path.join(motion_dir, "*.csv")))
+        assert files, f"no clips in {motion_dir}: run tools/download_data.sh first"
+        entries = ((os.path.splitext(os.path.basename(f))[0], load_lafan1_csv(f)) for f in files)
+    names = []
     ps, Rs, vs, ws, js, jds, lens = [], [], [], [], [], [], []
-    for f in files:
-        p, quat, j, fps = load_lafan1_csv(f)
+    for name, (p, quat, j, fps) in entries:
+        names.append(name)
+        if j.shape[1] != len(kin.q_lo):
+            raise ValueError(f"Joint count mismatch for {name}")
         p, quat, j = (x.astype(np.float32) for x in (p, quat, j))
         T_src = p.shape[0]
         dur = (T_src - 1) / fps
-        n = int(np.floor(dur / CONTROL_DT)) + 1
-        t = np.arange(n, dtype=np.float32) * np.float32(CONTROL_DT) * np.float32(fps)
+        n = T_src if fps == 50 else int(np.floor(dur / CONTROL_DT)) + 1
+        t = np.arange(n, dtype=np.float32)
+        if fps != 50:
+            t = t * np.float32(CONTROL_DT) * np.float32(fps)
         i0 = np.minimum(np.floor(t).astype(np.int64), T_src - 2)
         a = np.clip(t - i0.astype(np.float32), 0, 1)
         p = p[i0] * (1 - a[:, None]) + p[i0 + 1] * a[:, None]
@@ -178,6 +187,9 @@ def load_motion(motion_dir: str, kin, feet: list[int], margin: float = 0.015, vm
         w[-1] = _so3_log_np(R[-1] @ R[-2].T) / np.float32(CONTROL_DT)
         ps.append(p), Rs.append(R), vs.append(_gradient(p, CONTROL_DT)), ws.append(w), js.append(j), jds.append(_gradient(j, CONTROL_DT))
         lens.append(n)
+    if not names or len(set(names)) != len(names):
+        raise ValueError("Expected nonempty, unique clip names")
+    names = tuple(names)
     lens = np.asarray(lens)
     clip_start = np.concatenate(([0], np.cumsum(lens[:-1]))).astype(np.int32)
     clip_end = (clip_start + lens - 1).astype(np.int32)

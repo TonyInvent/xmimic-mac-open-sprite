@@ -340,7 +340,7 @@ def step_consts(out_std, out_mean, default_q, obs_mean, obs_std, in_mean, in_std
     return sg(jnp.concatenate((out_std, out_mean, jnp.asarray(default_q, F32), obs_mean, obs_std, in_mean[:nf], in_std[:nf])).astype(F32))
 
 
-def step_glue_jax(X, y, a, rr, nz, dq0, C):
+def step_glue_jax(X, y, a, rr, nz, dq0, C, *, drift=nets.DRIFT_W):
     """The block in JAX, from the reference functions: (X1, O, FT) with
     S1 = nets.wm_integrate(S, y * std + mean, dt), O = normalized(mdp.obs(S1, a, rr) + nz), FT = normalized(invariant_features(S1))."""
     from . import nets
@@ -349,7 +349,7 @@ def step_glue_jax(X, y, a, rr, nz, dq0, C):
     NF = 13 + 2 * J
     o = [0, NY, 2 * NY, 2 * NY + J, 2 * NY + J + NO, 2 * NY + J + 2 * NO, 2 * NY + J + 2 * NO + NF, 2 * NY + J + 2 * NO + 2 * NF]
     ostd, omean, dq, bmean, bstd, imean, istd = (C[o[i] : o[i + 1]] for i in range(7))
-    S1 = nets.wm_integrate(unpack_state(X), y * ostd + omean, CONTROL_DT)
+    S1 = nets.wm_integrate(unpack_state(X), y * ostd + omean, CONTROL_DT, drift=drift)
     p, R, v, w, q, qd = S1
     Rt = tr3(R)
     ob = jnp.concatenate((q - dq - dq0, qd, mv3(Rt, w), -R[..., 2, :], a, mat_to_6d(mm3(Rt, rr.reshape(R.shape)))), -1) + nz

@@ -18,7 +18,6 @@ from typing import NamedTuple
 import jax
 import jax.numpy as jnp
 import numpy as np
-from mujoco import mjx
 
 from .mdp import MAX_STEP_REWARD, flatten_state
 from .motion import BIN_FRAMES
@@ -108,7 +107,6 @@ class Sim:
     def __init__(self, mj_model, meta: dict, num_envs: int, mdp, eval_mode: bool = False, gamma: float = 0.99,
                  max_episode_steps: int = 500, fail_reset: float = 0.0, device=None, physics: str = "mjwarp",
                  nabla_iters: int = 100):  # fmt: skip
-        from warp import JaxCallableGraphMode
 
         self.m, self.meta, self.N, self.mdp = mj_model, meta, num_envs, mdp
         self.eval_mode = eval_mode
@@ -131,6 +129,29 @@ class Sim:
         self.reset_lin_vel, self.reset_ang_vel = np.asarray(dr["reset_lin_vel"], np.float32), np.asarray(dr["reset_ang_vel"], np.float32)
         self.reset_joint_pos, self.reset_joint_vel = dr["reset_joint_pos"], dr["reset_joint_vel"]
         device = device if device is not None else jax.devices()[0]
+        self.physics_kind = physics
+        self.decimation = meta.get("decimation", DECIMATION)
+        self.drift = (self.decimation + 1) / (2 * self.decimation)
+        if meta.get("robot") == "opensprite" and physics not in ("metal", "cpu"):
+            raise ValueError("OpenSprite requires Metal training or native CPU evaluation")
+        if physics == "cpu":
+            if not eval_mode:
+                raise ValueError("Native CPU physics is for evaluation only")
+            from .mac.evaluation import CpuStep
+            self.cpu_step = CpuStep(mj_model, num_envs, self.decimation)
+            return
+        if physics == "metal":
+            if meta.get("robot") == "opensprite":
+                from .mac.physics import SpriteStep
+                self.nb_com_scale = 1.
+                self.nb_iters = mj_model.opt.iterations
+                self.nb_step = SpriteStep(num_envs, self.decimation)
+            else:
+                self._init_nabla(mj_model, meta, nabla_iters)
+            return
+        from mujoco import mjx
+        from warp import JaxCallableGraphMode
+
         # Warp's own CUDA-graph capture of each physics call (graph mode "jax", XLA capturing the Warp call, is not supported)
         # TRACK LAYOUT knobs (tests): XMIMIC_GRAPH_CACHE=N keeps N captured graphs per Warp callable instead of 32,
         # XMIMIC_GRAPH_MODE=WARP_STAGED_EX (or WARP_STAGED) for the training worlds only.
@@ -151,7 +172,6 @@ class Sim:
         self.mx = mjx.put_model(mj_model, impl="warp", device=device, graph_mode=gm)
         self.dx0 = mjx.make_data(mj_model, impl="warp", device=device, naconmax=num_envs * meta["sim"]["nconmax"], njmax=meta["sim"]["njmax"])
         self.model_axes = jax.tree.map(lambda _: None, self.mx).replace(geom_friction=0, body_ipos=0)
-        self.physics_kind = physics
         if physics == "nabla":
             self._init_nabla(mj_model, meta, nabla_iters)
 
@@ -183,6 +203,10 @@ class Sim:
         fused = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, name)
         self.nb_com_scale = float(mj_model.body_mass[self.com_body] / m.body_mass[fused])
         self.nb_iters = int(iters)
+        if self.physics_kind == "metal":
+            from .mac.physics import MetalStep
+            self.nb_step = MetalStep(m, name, self.N, DECIMATION)
+            return
         from . import nabla_fast
 
         nabla_fast.install()  # --nabla_hull / --nabla_defer: edits the generated CUDA text before the library is built
@@ -196,8 +220,8 @@ class Sim:
         ctrl = _set_cols(data.ctrl, [(self.act, target)])
         fric = jnp.maximum(xi[:, L.friction.start], 1.0)
         com = xi[:, L.com] * self.nb_com_scale
-        q, v, w = self.nb_step(data.qpos, data.qvel, data.qacc_warmstart, ctrl, fric, com, iterations=self.nb_iters, substeps=DECIMATION)
-        return data.replace(qpos=q, qvel=v, qacc_warmstart=w, ctrl=ctrl, time=data.time + DECIMATION * self.m.opt.timestep)
+        q, v, w = self.nb_step(data.qpos, data.qvel, data.qacc_warmstart, ctrl, fric, com, iterations=self.nb_iters, substeps=self.decimation)
+        return data.replace(qpos=q, qvel=v, qacc_warmstart=w, ctrl=ctrl, time=data.time + self.decimation * self.m.opt.timestep)
 
     def _c(self, name, default):
         """A recipe value read through the trainer's cfg at trace time (PROBE generation 9). The sweep engine swaps that cfg
@@ -235,18 +259,24 @@ class Sim:
             fric = jax.random.uniform(kf, (N, 1), minval=lo, maxval=hi)
             com = jax.random.uniform(kc, (N, 3), minval=self.com_range[:, 0], maxval=self.com_range[:, 1])
         xi = xi.at[:, L.friction].set(fric).at[:, L.com].set(com)
-        fr = jnp.broadcast_to(self.mx.geom_friction, (N,) + self.mx.geom_friction.shape)
-        fr = fr.at[:, self.robot_geoms, 0].set(fric)
-        ip = jnp.broadcast_to(self.mx.body_ipos, (N,) + self.mx.body_ipos.shape)
-        ip = ip.at[:, self.com_body].add(com)
-        model_b = self.mx.replace(geom_friction=fr, body_ipos=ip)
         nb = motion.num_bins
-        data = jax.vmap(lambda q: self.dx0.replace(qpos=q))(jnp.tile(self.dx0.qpos[None], (N, 1)))
-        if self.physics_kind == "nabla" and os.environ.get("XMIMIC_LEAN_SIM", "0") == "1":
-            # TRACK PHYSICS generation 13: NablaEngine reads five arrays of the data and nothing of the batched MJX model.
-            # The same arrays (same values, shapes and types) in a small container, and no model in the consts.
-            data = LeanData(*(getattr(data, k) for k in LeanData._fields))
+        if self.physics_kind in ("metal", "cpu"):
             model_b = ()
+            data = LeanData(jnp.tile(jnp.asarray(self.m.qpos0, jnp.float32), (N, 1)),
+                            jnp.zeros((N, self.m.nv)), jnp.zeros((N, self.m.nv)),
+                            jnp.zeros((N, self.m.nu)), jnp.zeros(N))
+        else:
+            fr = jnp.broadcast_to(self.mx.geom_friction, (N,) + self.mx.geom_friction.shape)
+            fr = fr.at[:, self.robot_geoms, 0].set(fric)
+            ip = jnp.broadcast_to(self.mx.body_ipos, (N,) + self.mx.body_ipos.shape)
+            ip = ip.at[:, self.com_body].add(com)
+            model_b = self.mx.replace(geom_friction=fr, body_ipos=ip)
+            data = jax.vmap(lambda q: self.dx0.replace(qpos=q))(jnp.tile(self.dx0.qpos[None], (N, 1)))
+            if self.physics_kind == "nabla" and os.environ.get("XMIMIC_LEAN_SIM", "0") == "1":
+                # TRACK PHYSICS generation 13: NablaEngine reads five arrays of the data and nothing of the batched MJX model.
+                # The same arrays (same values, shapes and types) in a small container, and no model in the consts.
+                data = LeanData(*(getattr(data, k) for k in LeanData._fields))
+                model_b = ()
         st = {
             "data": data, "xi": xi,
             "f": jnp.zeros(N, jnp.int32), "ep_step": jnp.zeros(N, jnp.int32), "a_prev": jnp.zeros((N, self.J)),
@@ -443,6 +473,8 @@ class Sim:
 
     def physics(self, model_b, data, target):
         """PD targets in, 4 physics substeps per world (per-world friction and CoM through the batched model)."""
+        if self.physics_kind == "cpu":
+            return self.cpu_step(data, target, self.act, self.m.opt.timestep)
         if self.thin is not None:
             ctrl = data.ctrl.at[:, self.act].set(target)
             q, v, w = self.thin.call(data.qpos, data.qvel, data.qacc_warmstart, ctrl, model_b.geom_friction, model_b.body_ipos)
@@ -450,6 +482,8 @@ class Sim:
             for _ in range(DECIMATION):
                 t = t + self.m.opt.timestep
             return data.replace(qpos=q, qvel=v, qacc_warmstart=w, ctrl=ctrl, time=t)
+
+        from mujoco import mjx
 
         def one(model, d, tgt):
             d = d.replace(ctrl=d.ctrl.at[self.act].set(tgt))
@@ -466,7 +500,7 @@ class Sim:
         S = self.state(st["data"])
         f, xi, a_prev, ep_step = st["f"], st["xi"], st["a_prev"], st["ep_step"]
         target = self.default_q + xi[:, self.layout.joint_offset] + self.alpha * a
-        data = self.physics_nabla(st["data"], target, xi) if self.physics_kind == "nabla" else self.physics(model_b, st["data"], target)
+        data = self.physics_nabla(st["data"], target, xi) if self.physics_kind in ("nabla", "metal") else self.physics(model_b, st["data"], target)
         S1 = self.state(data)
         f1 = f + 1
         # lean (PROBE track, --eprobe_lean): no reward, for probe sweeps, which read only the termination

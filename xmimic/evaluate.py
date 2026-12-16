@@ -7,6 +7,10 @@ constraint budget, njmax 500), with the policies applied by vmap over the checkp
 mean return matches BlinkMimic's mjlab evaluator to +0.001.
 
     python -m xmimic.evaluate <run_dir> [--reps 4]
+    python -m xmimic.evaluate <run_dir> --physics cpu --latest --reps 1
+
+The CPU option uses native MuJoCo Batch with the same starting states and scoring.
+It writes eval_cpu_r<reps>[_latest].csv separately from the Warp results.
 
 Writes <run_dir>/eval_jax_r<reps>.csv (BlinkMimic's columns) and prints the time to target.
 """
@@ -14,6 +18,7 @@ Writes <run_dir>/eval_jax_r<reps>.csv (BlinkMimic's columns) and prints the time
 from __future__ import annotations
 
 import argparse
+import csv
 import glob
 import json
 import os
@@ -46,25 +51,31 @@ def main(argv=None):
     os.environ.pop("XMIMIC_KIN_SOA", None)  # a collection word of the forms: it must never change the evaluator's arithmetic
     ap = argparse.ArgumentParser()
     ap.add_argument("run_dir")
+    ap.add_argument("--physics", choices=("mjwarp", "cpu"), default="mjwarp")
+    selection = ap.add_mutually_exclusive_group()
+    selection.add_argument("--latest", action="store_true", help="evaluate only the newest checkpoint")
     ap.add_argument("--reps", type=int, default=4, help="replicas of every clip")
-    ap.add_argument("--every", type=int, default=1, help="evaluate every n-th checkpoint")
+    selection.add_argument("--every", type=int, default=1, help="evaluate every n-th checkpoint")
     ap.add_argument("--chunk", type=int, default=500, help="control steps per compiled program")
     ap.add_argument("--motion_dir", default=None, help="default: the run's own")
     ap.add_argument("--group", type=int, default=0, help="checkpoints per batch (0: all at once)")
     args = ap.parse_args(argv)
     files = sorted(glob.glob(os.path.join(args.run_dir, "ckpt_*.npz")))[:: args.every]
     assert files, args.run_dir
+    if args.latest:
+        files = files[-1:]
     cfg = json.loads(str(np.load(files[0])["meta"]))["args"]
     nets.configure(cfg)  # TRACK NN: the run's activations
-    mj, meta = load_model()
+    robot = cfg.get("robot", "g1")
+    mj, meta = load_model(robot=robot)
     kin = Kinematics(meta)
     feet = [meta["tracked_bodies"].index(b) for b in ("left_ankle_roll_link", "right_ankle_roll_link")]
-    motion = load_motion(args.motion_dir or cfg["motion_dir"], kin, feet)
+    motion = load_motion(args.motion_dir or cfg["motion_dir"], kin, feet, robot=robot)
     C = len(motion.names)
     K, Hh = cfg["goal_frames"], cfg["hist"]
     ref = (GOAL_Q_OFFSET, jnp.asarray(meta["default_joint_pos"], jnp.float32), jnp.asarray(meta["action_scale"], jnp.float32))
     groups = [files] if args.group <= 0 else [files[i : i + args.group] for i in range(0, len(files), args.group)]
-    rows = []
+    rows, clips = [], []
     t_all = time.time()
     for grp in groups:
         cks = [load_ckpt(f) for f in grp]
@@ -72,7 +83,7 @@ def main(argv=None):
         N = M * R * C  # world n: checkpoint n // (R*C), replica (n // C) % R, clip n % C
         params = jax.tree.map(lambda *x: jnp.stack(x), *[c[0] for c in cks])
         bufs = jax.tree.map(lambda *x: jnp.stack(x), *[c[1] for c in cks])
-        sim = Sim(mj, meta, N, None, eval_mode=True)
+        sim = Sim(mj, meta, N, None, eval_mode=True, physics=args.physics)
         mdp = MDP(kin, meta["default_joint_pos"], feet, sim.layout.dim)
         sim.mdp = mdp
         clip_of = jnp.arange(N) % C
@@ -117,14 +128,25 @@ def main(argv=None):
                          "norm_return_framew": float(ret[m].sum(-1).mean() / ((clip_len - 1).sum() * MAX_STEP_REWARD)),
                          "n_failed": float(failed[m].sum(-1).mean()),
                          "failed": "|".join(motion.names[i] for i in np.nonzero(failed[m].any(0))[0])})  # fmt: skip
+            if args.physics == "cpu":
+                for i, name in enumerate(motion.names):
+                    clips.append((mt["iteration"], name, int(clip_len[i] - 1), float(norm[m, :, i].mean()),
+                                  int(failed[m, :, i].sum()), R))
             r = rows[-1]
             print(f"[eval] it {r['iteration']} ({r['train_wall_h'] * 60:.2f} min): return {r['norm_return']:.4f}, failed {r['n_failed']:.2f}/{C}", flush=True)
         print(f"group of {M} checkpoints x {R} reps x {C} clips = {N} worlds: {n_steps} steps in {time.time() - t0:.0f} s", flush=True)
-    out = os.path.join(args.run_dir, f"eval_jax_r{args.reps}.csv")
+    backend = "cpu" if args.physics == "cpu" else "jax"
+    suffix = "_latest" if args.latest else ""
+    out = os.path.join(args.run_dir, f"eval_{backend}_r{args.reps}{suffix}.csv")
     with open(out, "w") as fh:
         fh.write("iteration,train_wall_h,norm_return,norm_return_framew,n_failed,failed\n")
         for r in sorted(rows, key=lambda r: r["iteration"]):
             fh.write(f"{r['iteration']},{r['train_wall_h']:.6f},{r['norm_return']:.6f},{r['norm_return_framew']:.6f},{r['n_failed']},{r['failed']}\n")
+    if clips:
+        with open(out.removesuffix(".csv") + "_clips.csv", "w", newline="") as fh:
+            writer = csv.writer(fh, lineterminator="\n")
+            writer.writerow(("iteration", "clip", "reference_steps", "norm_return", "failures", "replicas"))
+            writer.writerows(clips)
     rows.sort(key=lambda r: r["iteration"])
     ok = [r["norm_return"] >= 0.82 for r in rows]
     strict = [r["norm_return"] >= 0.82 and r["n_failed"] == 0 for r in rows]

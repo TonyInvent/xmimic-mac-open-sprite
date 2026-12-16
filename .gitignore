@@ -7,3 +7,8 @@ assets/g1/assets/
 native/bin/
 native/xmk_step.inc
 .DS_Store
+
+.pytest_cache/
+MUJOCO_LOG.TXT
+# Optional mounted comparison rendered locally
+results/opensprite/pocket-funk/pocket-funk-demo.mp4

@@ -141,7 +141,7 @@ class XMimic:
         nets.MM_OUT = jnp.bfloat16  # torch-autocast matmul outputs (see nets.MM_OUT)
         nets.configure(c)  # TRACK NN: activations
         nabla_fast.configure(c)  # TRACK PHYSICS: --nabla_hull, --nabla_defer (before the first Sim)
-        self.mj_model, self.meta = load_model()
+        self.mj_model, self.meta = load_model(robot=c.robot)
         assert c.njmax > 0, "--njmax must be positive (BlinkMimic: 500)"
         self.meta["sim"]["njmax"] = c.njmax
         meta = self.meta
@@ -155,7 +155,7 @@ class XMimic:
         self.mdp = MDP(self.kin, meta["default_joint_pos"], feet, self.layout.dim)
         self.sim.mdp = self.mdp
         self.sim.set_physics(c.phys_call, c.phys_graph, c.phys_fuse, c.phys_dense, cull=c.phys_cull)
-        self.motion = load_motion(c.motion_dir, self.kin, feet)
+        self.motion = load_motion(c.motion_dir, self.kin, feet, robot=c.robot)
         if "goaltab" in os.environ.get("XMIMIC_FAST_OPTS", "").split(","):  # every goal as one row gather (Motion.with_goal_tab)
             self.motion = self.motion.with_goal_tab(c.goal_frames)
         self.goal_dim = self.motion.goal_dim(c.goal_frames)
@@ -293,7 +293,7 @@ class XMimic:
         buf = rb.add(carry["buf"], out)
         S0, S1 = unflatten_state(out["s"]), unflatten_state(out["s1"])
         wb = carry.get("wm_b")
-        wm_x = (nets.wm_inputs(S0, out["a"], self.layout.normalize(out["xi"])), nets.wm_targets(S0, S1, CONTROL_DT), nets.increments(S0, S1))
+        wm_x = (nets.wm_inputs(S0, out["a"], self.layout.normalize(out["xi"])), nets.wm_targets(S0, S1, CONTROL_DT, drift=sim.drift), nets.increments(S0, S1))
         wm_k = ("in_norm", "out_norm", "inc_norm")
         if pk is not None:
             wm_pk = nets.rn_update_fused(pk["wm_b"], rows(wm_x), count=cnt)

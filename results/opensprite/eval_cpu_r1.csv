@@ -1,0 +1,11 @@
+iteration,train_wall_h,norm_return,norm_return_framew,n_failed,failed
+100,0.007600,0.081196,0.066860,9.0,v5_straight|v5_left|v5_right|v5_start|v5_stop|pm01_clearance_walk|Neutral_ID_001135_001495_stand|standing_groove|disco_point
+200,0.011482,0.093768,0.075250,9.0,v5_straight|v5_left|v5_right|v5_start|v5_stop|pm01_clearance_walk|Neutral_ID_001135_001495_stand|standing_groove|disco_point
+300,0.015457,0.238690,0.217193,8.0,v5_straight|v5_left|v5_right|v5_start|v5_stop|pm01_clearance_walk|standing_groove|disco_point
+400,0.019360,0.633530,0.678488,2.0,v5_straight|v5_left
+500,0.023316,0.741559,0.773708,0.0,
+600,0.027313,0.797034,0.824329,0.0,
+700,0.031353,0.836245,0.873103,0.0,
+800,0.035326,0.854950,0.886359,0.0,
+900,0.039234,0.864527,0.896032,0.0,
+1000,0.043124,0.870694,0.899741,0.0,

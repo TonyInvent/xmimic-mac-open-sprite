@@ -22,8 +22,13 @@ def load_meta(path: Path = ASSETS) -> dict:
     return json.loads((path / "meta.json").read_text())
 
 
-def load_model(path: Path = ASSETS) -> tuple[mujoco.MjModel, dict]:
+def load_model(path: Path = ASSETS, *, robot="g1", visual=False) -> tuple[mujoco.MjModel, dict]:
     """(MjModel with BlinkMimic's solver options and exact parameter values, metadata)."""
+    if robot == "opensprite":
+        from .mac.opensprite import model
+        return model(visual)
+    if robot != "g1":
+        raise ValueError(f"Unknown robot: {robot}")
     if not (path / "assets" / "meshes").is_dir():
         raise FileNotFoundError(f"G1 meshes not found in {path / 'assets' / 'meshes'}: run tools/download_data.sh first")
     meta = load_meta(path)

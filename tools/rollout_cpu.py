@@ -29,16 +29,18 @@ from xmimic.rot import mat_to_quat, mv3, quat_to_mat, tr3  # noqa: E402
 from xmimic.sim import DECIMATION, XiLayout  # noqa: E402
 
 
-def rollout(ckpt, clip, start_s, seconds, motion_dir="data/lafan1_g1"):
+def rollout(ckpt, clip, start_s, seconds, motion_dir="data/lafan1_g1", *, include_reference=False, stepper=None,
+            actor=None, record_io=False):
     """{qpos (T+1, nq), f (T+1,) reference frames, alive (T+1,)} of one episode from frame start_s * 50 of ``clip``."""
     jax.config.update("jax_platforms", "cpu")
     params, bufs, meta_ck = load_ckpt(ckpt)
     a = meta_ck["args"]
-    m, meta = load_model()
+    robot = a.get("robot", "g1")
+    m, meta = load_model(robot=robot)
     J = len(meta["joint_names"])
     kin = Kinematics(meta)
     feet = [meta["tracked_bodies"].index(b) for b in ("left_ankle_roll_link", "right_ankle_roll_link")]
-    motion = load_motion(motion_dir, kin, feet)
+    motion = load_motion(motion_dir, kin, feet, robot=robot)
     layout = XiLayout(meta)
     mdp = MDP(kin, meta["default_joint_pos"], feet, layout.dim)
     ref = (GOAL_Q_OFFSET, jnp.asarray(meta["default_joint_pos"], jnp.float32), jnp.asarray(meta["action_scale"], jnp.float32))
@@ -69,19 +71,30 @@ def rollout(ckpt, clip, start_s, seconds, motion_dir="data/lafan1_g1"):
     d.qpos[fq : fq + 3], d.qpos[fq + 3 : fq + 7], d.qpos[qadr] = p, np.asarray(mat_to_quat(jnp.asarray(R))), q
     d.qvel[fd : fd + 3], d.qvel[fd + 3 : fd + 6], d.qvel[dadr] = v, R.T @ w, qd
     d.ctrl[act] = q
+    if stepper is not None:
+        stepper.reset(m, d, meta)
     mujoco.mj_forward(m, d)
     a_prev = jnp.zeros(J)
     o, _ = observe(d.qpos, d.qvel, a_prev, jnp.int32(f))
     hist = jnp.broadcast_to(o, (a["hist"], o.shape[-1]))
     out = {"qpos": [d.qpos.copy()], "f": [f], "alive": [True]}
+    if record_io:
+        out.update(obs=[], action=[], qvel=[])
     alive = True
     for t in range(int(round(seconds * 50))):
         if t > 0:
             hist = jnp.concatenate((hist[1:], o[None]), 0)
-        a_t = policy(hist, jnp.int32(f))
+        a_t = policy(hist, jnp.int32(f)) if actor is None else jnp.asarray(actor(np.asarray(hist), f))
+        if record_io:
+            out["obs"].append(np.asarray(hist[-1]))
+            out["action"].append(np.asarray(a_t))
+            out["qvel"].append(d.qvel.copy())
         d.ctrl[act] = default_q + alpha * np.asarray(a_t, np.float64)
-        for _ in range(DECIMATION):
-            mujoco.mj_step(m, d)
+        substeps = meta.get("decimation", DECIMATION)
+        if stepper is None:
+            mujoco.mj_step(m, d, nstep=substeps)
+        else:
+            stepper.step(d, substeps)
         f = min(f + 1, ce - 1)
         a_prev = a_t
         o, term = observe(d.qpos, d.qvel, a_prev, jnp.int32(f))
@@ -89,6 +102,13 @@ def rollout(ckpt, clip, start_s, seconds, motion_dir="data/lafan1_g1"):
         out["qpos"].append(d.qpos.copy())
         out["f"].append(f)
         out["alive"].append(alive)
+    if include_reference:
+        frames = jnp.asarray(out["f"])
+        reference = np.empty((len(frames), m.nq), np.float64)
+        reference[:, fq:fq+3] = motion.root_p[frames]
+        reference[:, fq+3:fq+7] = mat_to_quat(motion.root_R[frames])
+        reference[:, qadr] = motion.q[frames]
+        out["reference"] = reference
     return {k: np.asarray(v) for k, v in out.items()}
 
 

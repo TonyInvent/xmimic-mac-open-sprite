@@ -35,8 +35,9 @@ import re
 import sys
 from collections import defaultdict
 
-J = 29
-DT, DRIFT_W = 0.02, 0.625
+# The Metal adapter loads a private generator namespace per robot.
+J, SUBSTEPS = globals().get("STEP_SHAPE", (29, 4))
+DT, DRIFT_W = 0.02, (SUBSTEPS + 1) / (2 * SUBSTEPS)
 NX, NY, NO, NF = 18 + 2 * J, 12 + 2 * J, 3 * J + 12, 13 + 2 * J
 C_OSTD, C_OMEAN, C_DQ, C_BMEAN, C_BSTD, C_IMEAN, C_ISTD, NC = 0, NY, 2 * NY, 2 * NY + J, 2 * NY + J + NO, 2 * NY + J + 2 * NO, 2 * NY + J + 2 * NO + NF, 2 * NY + J + 2 * NO + 2 * NF
 DIFF = ("X", "Y", "A")  # arrays with a gradient

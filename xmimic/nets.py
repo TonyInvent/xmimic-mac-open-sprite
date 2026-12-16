@@ -185,9 +185,9 @@ def wm_inputs(S, a, xi_n):
     return jnp.concatenate((invariant_features(S), a, xi_n), -1)
 
 
-def _drift(S, v1, w1, qd1, dt):
+def _drift(S, v1, w1, qd1, dt, drift=DRIFT_W):
     p, R, v, w, q, qd = S
-    a, b = dt * (1 - DRIFT_W), dt * DRIFT_W
+    a, b = dt * (1 - drift), dt * drift
     return mv3(tr3(yaw_mat(R)), a * v + b * v1), mv3(tr3(R), a * w + b * w1), a * qd + b * qd1
 
 
@@ -198,20 +198,20 @@ def increments(S, S1):
     return jnp.concatenate((mv3(tr3(yaw_mat(R)), p1 - p), so3_log(mm3(Rt, R1)), mv3(Rt, v1 - v), mv3(Rt, w1 - w), q1 - q, qd1 - qd), -1)
 
 
-def wm_targets(S, S1, dt):
+def wm_targets(S, S1, dt, drift=DRIFT_W):
     inc = increments(S, S1)
     J = S[4].shape[-1]
     dp, dth, dv, dw, dq, dqd = jnp.split(inc, np.cumsum([3, 3, 3, 3, J])[:5], -1)
-    gp, gth, gq = _drift(S, S1[2], S1[3], S1[5], dt)
+    gp, gth, gq = _drift(S, S1[2], S1[3], S1[5], dt, drift)
     return jnp.concatenate((dp - gp, dth - gth, dv, dw, dq - gq, dqd), -1)
 
 
-def wm_integrate(S, d, dt):
+def wm_integrate(S, d, dt, drift=DRIFT_W):
     p, R, v, w, q, qd = S
     J = q.shape[-1]
     dp, dth, dv, dw, dq, dqd = jnp.split(d, np.cumsum([3, 3, 3, 3, J])[:5], -1)
     v1, w1, qd1 = v + mv3(R, dv), w + mv3(R, dw), qd + dqd
-    gp, gth, gq = _drift(S, v1, w1, qd1, dt)
+    gp, gth, gq = _drift(S, v1, w1, qd1, dt, drift)
     return p + mv3(yaw_mat(R), dp + gp), mm3(R, so3_exp(dth + gth)), v1, w1, q + dq + gq, qd1
 
 

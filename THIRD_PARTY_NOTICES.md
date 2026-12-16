@@ -134,3 +134,17 @@ derive from LAFAN1 and are for non-commercial use only.
 
 JAX, MuJoCo, MJX, MuJoCo Warp, NVIDIA Warp and NablaEngine (Apache-2.0), NumPy, Matplotlib and Pillow are installed from
 their own distributions under their own licenses and are not redistributed here.
+
+## Apple silicon and OpenSprite
+
+The Metal build adaptations, state error and optimizer in the Mac port draw on
+[XSoma for Apple silicon](https://github.com/TonyInvent/xsoma-opensprite) at
+`9008122`, derived from [XSoma](https://github.com/nico-bohlinger/xsoma)
+under the MIT license, copyright (c) 2026 Nico Bohlinger. The full MIT terms
+appear in [LICENSE](LICENSE).
+
+OpenSprite training and rendering use external XSoma, MacMimic and
+OpenSprite-SuperMimic checkouts as described in [the asset setup](docs/opensprite.md).
+The robot meshes and external motion banks remain in their source projects.
+The Pocket Funk actor uses the procedurally generated reference in
+`xmimic/mac/groove.py`. Its soundtrack is synthesized by `xmimic/mac/groove_video.py`.

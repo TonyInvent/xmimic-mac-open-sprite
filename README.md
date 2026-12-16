@@ -1,4 +1,40 @@
-# XMimic
+# XMimic on Apple Silicon · OpenSprite
+
+<p align="center">
+  <a href="https://github.com/TonyInvent/xmimic-mac-open-sprite/raw/refs/heads/main/results/opensprite/pocket-funk/pocket-funk-floor.mp4"><strong>▶ Pocket Funk · Watch the floor demo with music (MP4)</strong></a><br>
+  <sub>OpenSprite v5 · 31 joints · 100 BPM · 19.2 seconds · MuJoCo simulation</sub>
+</p>
+<p align="center">
+  <a href="https://github.com/TonyInvent/xmimic-mac-open-sprite/raw/refs/heads/main/results/opensprite/pocket-funk/pocket-funk-floor.mp4"><img src="results/opensprite/pocket-funk/floor-preview.webp" width="500" alt="Pocket Funk floor simulation. Open the full MP4 with music."></a>
+</p>
+<p align="center">
+  <a href="policies/pocket-funk-floor/README.md"><strong>Lab guide and offline replay</strong></a> ·
+  <a href="https://github.com/TonyInvent/xmimic-mac-open-sprite/raw/refs/heads/main/policies/pocket-funk-floor/pocket_funk_floor.onnx">Download ONNX</a> ·
+  <a href="policies/pocket-funk-floor/contract.json">Model contract</a> ·
+  <a href="policies/pocket-funk-floor/beat.wav">Music</a>
+</p>
+
+The video shows the **free-standing floor policy** controlling all 31 joints. The preview is silent.
+Click it to open or download the full video with music. The matching ONNX completed all 960
+steps in a separate CPU MuJoCo run. **Simulation tested only.** This actor needs 105 values
+per observation. The older 99-value MacMimic player needs a separate adapter.
+
+## Train on a Mac
+
+This fork ports [XMimic](https://github.com/nico-bohlinger/xmimic) to Apple silicon using
+MLX and Metal. The MacBook Pro runs below used an M4 Pro with 48 GB of unified memory.
+
+| OpenSprite v5 run | Training time | CPU MuJoCo evaluation |
+|---|---:|---|
+| [Pocket Funk floor policy](docs/opensprite.md#pocket-funk) | 149.8 s | [1/1 training clip completed, 0.9927 normalized return](results/opensprite/pocket-funk/eval_cpu_r1.csv) |
+| [Multi-motion tracking](docs/opensprite.md) | 155.3 s | [9/9 training clips completed, 0.8707 mean return](results/opensprite/eval_cpu_r1_clips.csv) |
+
+[Mac setup and G1 training](docs/mac.md) · [OpenSprite assets and training](docs/opensprite.md) ·
+[Reproduce the floor export](policies/pocket-funk-floor/README.md#rebuild-the-export)
+
+## Upstream XMimic · Unitree G1 on NVIDIA GPUs
+
+The following H100 measurements and CUDA instructions come from the upstream project.
 
 **Whole-body motion tracking for the Unitree G1 in 8.4 seconds.** XMimic v2 reaches BlinkMimic's target on all 40 LAFAN1
 clips in **8.4 s** on 4 H100s (**26.4 s** on 1 H100) — **6.2× faster than XMimic v1** (`52 s`) and **22.8× faster than
