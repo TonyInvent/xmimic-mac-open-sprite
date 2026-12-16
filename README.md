@@ -1,5 +1,8 @@
 # XMimic on Apple Silicon · OpenSprite
 
+**Pocket Funk trained from scratch in 2 min 29.81 s on a MacBook Pro (M4 Pro, 48 GB).**
+The floor video and ONNX both use the policy from update 1,000.
+
 <p align="center">
   <a href="https://github.com/TonyInvent/xmimic-mac-open-sprite/raw/refs/heads/main/results/opensprite/pocket-funk/pocket-funk-floor.mp4"><strong>▶ Pocket Funk · Watch the floor demo with music (MP4)</strong></a><br>
   <sub>OpenSprite v5 · 31 joints · 100 BPM · 19.2 seconds · MuJoCo simulation</sub>
@@ -19,15 +22,21 @@ Click it to open or download the full video with music. The matching ONNX comple
 steps in a separate CPU MuJoCo run. **Simulation tested only.** This actor needs 105 values
 per observation. The older 99-value MacMimic player needs a separate adapter.
 
-## Train on a Mac
+## MacBook Pro training times
 
 This fork ports [XMimic](https://github.com/nico-bohlinger/xmimic) to Apple silicon using
 MLX and Metal. The MacBook Pro runs below used an M4 Pro with 48 GB of unified memory.
 
-| OpenSprite v5 run | Training time | CPU MuJoCo evaluation |
-|---|---:|---|
-| [Pocket Funk floor policy](docs/opensprite.md#pocket-funk) | 149.8 s | [1/1 training clip completed, 0.9927 normalized return](results/opensprite/pocket-funk/eval_cpu_r1.csv) |
-| [Multi-motion tracking](docs/opensprite.md) | 155.3 s | [9/9 training clips completed, 0.8707 mean return](results/opensprite/eval_cpu_r1_clips.csv) |
+| Training run | Updates | Wall time | Clips completed | Mean normalized return |
+|---|---:|---:|---:|---:|
+| [OpenSprite v5 · Pocket Funk floor](docs/opensprite.md#pocket-funk) | 1,000 | **2 min 29.81 s** | [1/1](results/opensprite/pocket-funk/eval_cpu_r1.csv) | 0.9927 |
+| [OpenSprite v5 · nine motions](docs/opensprite.md#measured-run) | 1,000 | **2 min 35.25 s** | [9/9](results/opensprite/eval_cpu_r1.csv) | 0.8707 |
+| [Unitree G1 · LAFAN1](docs/mac.md#m4-pro-results) | 1,200 | **5 min 15.20 s** | [34/40](results/mac/evaluation.csv) | 0.7286 |
+
+Each row reports one run from trainer initialization through the listed update, including
+compilation during the run and warmup. Data preparation, subsequent CPU evaluation,
+ONNX export and video rendering are separate. CPU MuJoCo evaluated each training clip once.
+See [elapsed seconds by checkpoint](results/mac/training_times.csv).
 
 [Mac setup and G1 training](docs/mac.md) · [OpenSprite assets and training](docs/opensprite.md) ·
 [Reproduce the floor export](policies/pocket-funk-floor/README.md#rebuild-the-export)

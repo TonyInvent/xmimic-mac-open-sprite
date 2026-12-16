@@ -55,12 +55,12 @@ frame zero on the same nine clips used in training. The activation of the height
 termination counts as failure and forfeits the rest of the clip. The normalized return is
 an equal-weight mean of the nine clip scores. The task differs from the 40-clip G1 benchmark.
 
-| Iteration | Completed | Return |
-|---:|---:|---:|
-| 400 | 7/9 | 0.6335 |
-| 500 | 9/9 | 0.7416 |
-| 700 | 9/9 | 0.8362 |
-| 1,000 | 9/9 | 0.8707 |
+| Iteration | Elapsed seconds | Completed | Return |
+|---:|---:|---:|---:|
+| 400 | 69.70 | 7/9 | 0.6335 |
+| 500 | 83.94 | 9/9 | 0.7416 |
+| 700 | 112.87 | 9/9 | 0.8362 |
+| 1,000 | 155.25 | 9/9 | 0.8707 |
 
 [All checkpoints](../results/opensprite/eval_cpu_r1.csv) ·
 [Scores by motion](../results/opensprite/eval_cpu_r1_clips.csv)
@@ -97,9 +97,22 @@ each toe pivot in place using leg IK. The 976 poses include the endpoint at
 frame 960 and 15 extra hold frames for goal lookahead. The original nine-clip
 motion bank stays unchanged.
 
-The dedicated seed-49 checkpoint reached 0.992743 normalized return in one
-CPU floor evaluation on its training clip. This score measures tracking on
-that clip only. SHA-256 of the local iteration-1000 checkpoint is
+The floor video and ONNX use a separate seed-49 policy trained from scratch on a
+MacBook Pro with an M4 Pro and 48 GB of unified memory. Training took **149.81 seconds
+(2 min 29.81 s)** for 1,000 updates across 768 parallel environments and 1,944,576
+simulated control steps. The [trainer](../xmimic/mac/train.py) starts the clock before
+model initialization. Initial collection finished at 8.57 s. Each logged time includes
+warmup and compilation up to that update, before writing that checkpoint.
+
+| Update | Elapsed seconds | CPU floor evaluation | Normalized return |
+|---:|---:|---|---:|
+| 300 | 51.15 | Early termination | 0.3276 |
+| 400 | 65.17 | First saved checkpoint to finish | 0.9485 |
+| 1,000 | 149.81 | Published policy | 0.9927 |
+
+The CPU evaluator tested the training clip once per saved checkpoint after training.
+The [timing log](../results/mac/training_times.csv) covers both OpenSprite runs and G1.
+SHA-256 of the local iteration-1000 checkpoint is
 `7fb0f6a834d634475164376cd938d6375a6949a35e43257fa049b271f9579734`.
 
 The published MP4 and ONNX use the **floor** row. The other rows are simulation comparisons only.

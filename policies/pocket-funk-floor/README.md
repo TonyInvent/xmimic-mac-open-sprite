@@ -6,8 +6,10 @@
 
 **Simulation only. No powered hardware trial has been performed.** This package is for
 offline lab integration. The free pelvis, foot contacts and all 31 policy outputs are
-part of the floor setup. The actor was trained on this dance with seed 49 for 1,000
-updates. The MP4 uses the source JAX checkpoint. The ONNX contains the same decoder,
+part of the floor setup. Training from scratch took **2 min 29.81 s** on a MacBook Pro
+(M4 Pro, 48 GB) for 1,000 updates with seed 49, including initialization and warmup.
+The [training times](../../docs/opensprite.md#pocket-funk) exclude ONNX export and replay.
+The MP4 uses the source JAX checkpoint. The ONNX contains the same decoder,
 the precomputed motion codes and the reference action offsets for this clip.
 
 ## Run the offline check first
