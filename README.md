@@ -1,7 +1,12 @@
 # XMimic on Apple Silicon · OpenSprite
 
-**Pocket Funk trained from scratch in 2 min 29.81 s on a MacBook Pro (M4 Pro, 48 GB).**
-The floor video and ONNX both use the policy from update 1,000.
+**OpenSprite v5 performed all 19.2 seconds of Pocket Funk on hardware.**
+The policy trained from scratch in **2 min 29.81 s** on a MacBook Pro (M4 Pro, 48 GB).
+The robot and the MuJoCo demo below used the same policy from update 1,000.
+
+In a [supervised trial with sling support](docs/opensprite.md#pocket-funk-hardware-trial),
+the robot completed **960 frames at 50 Hz** with zero missed control deadlines.
+It returned to standing, then all 31 drives confirmed disable.
 
 <p align="center">
   <a href="https://github.com/TonyInvent/xmimic-mac-open-sprite/raw/refs/heads/main/results/opensprite/pocket-funk/pocket-funk-floor.mp4"><strong>▶ Pocket Funk · Watch the floor demo with music (MP4)</strong></a><br>
@@ -17,10 +22,9 @@ The floor video and ONNX both use the policy from update 1,000.
   <a href="policies/pocket-funk-floor/beat.wav">Music</a>
 </p>
 
-The video shows the **free-standing floor policy** controlling all 31 joints. The preview is silent.
-Click it to open or download the full video with music. The matching ONNX completed all 960
-steps in a separate CPU MuJoCo run. **Simulation tested only.** This actor needs 105 values
-per observation. The older 99-value MacMimic player needs a separate adapter.
+The silent preview links to the **MuJoCo simulation with music**. The hardware trial
+used the published ONNX with a separate adapter for 105 values per observation.
+The older MacMimic player expects 99.
 
 ## MacBook Pro training times
 

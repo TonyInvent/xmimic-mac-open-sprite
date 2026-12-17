@@ -4,9 +4,14 @@
 [ONNX](pocket_funk_floor.onnx) · [Contract](contract.json) · [Verification](verification.json) ·
 [Music](beat.wav) · [Motion reference](../../results/opensprite/pocket-funk/reference.npz)
 
-**Simulation only. No powered hardware trial has been performed.** This package is for
-offline lab integration. The free pelvis, foot contacts and all 31 policy outputs are
-part of the floor setup. Training from scratch took **2 min 29.81 s** on a MacBook Pro
+**Tested on OpenSprite v5 with sling support on 17 December 2026.**
+The [hardware trial](../../docs/opensprite.md#pocket-funk-hardware-trial) used this ONNX
+with a separate Jetson controller. The robot completed all 960 frames and returned to
+standing. This package provides the model and offline replay. The hardware controller
+and its protections are external. The contract keeps `hardware_qualified` set to `false`.
+
+The MP4 shows the free-standing MuJoCo simulation with foot contacts and all 31 policy
+outputs active. Training from scratch took **2 min 29.81 s** on a MacBook Pro
 (M4 Pro, 48 GB) for 1,000 updates with seed 49, including initialization and warmup.
 The [training times](../../docs/opensprite.md#pocket-funk) exclude ONNX export and replay.
 The MP4 uses the source JAX checkpoint. The ONNX contains the same decoder,

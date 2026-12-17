@@ -3,7 +3,8 @@
 The XMimic policy follows a time-indexed reference in simulation. It takes ten 105-value
 observations and ten future reference frames (770 values) and outputs 31 joint actions.
 The JAX checkpoint reads a reference at runtime. The [Pocket Funk floor ONNX](../policies/pocket-funk-floor/README.md)
-embeds the encoded reference and takes a frame index. Physical hardware remains untested.
+embeds the encoded reference and takes a frame index. This export completed a
+[supervised hardware trial](#pocket-funk-hardware-trial) on OpenSprite v5.
 
 ## Assets and data
 
@@ -131,7 +132,7 @@ The policy observes the simulated joints and retains its raw previous action
 in history. All values in the table are peak-to-peak ranges at 50 Hz. Foot
 centers refer to the collision boxes. Contact counts cover all 9,600 physics
 substeps per mounted run. Neither fixed case had any contacts. This idealized
-mount excludes strap compliance and sway. Hardware performance is untested.
+mount excludes strap compliance and sway.
 
 Run from the project root with the Mac environment and asset paths above.
 The video step uses FFmpeg with H.264, AAC and animated WebP, plus the macOS Avenir Next font.
@@ -146,3 +147,37 @@ py=.venv/bin/python
 "$py" -m xmimic.mac.groove_eval runs/pocket49/ckpt_001000.npz
 "$py" -m xmimic.mac.groove_video
 ```
+
+## Pocket Funk hardware trial
+
+On 17 December 2026, OpenSprite v5 performed the full 32-beat routine in a
+supervised trial with sling support. The operator reported that the dance looked
+very good. The [published video](../results/opensprite/pocket-funk/pocket-funk-floor.mp4)
+shows the MuJoCo run. The measurements below come from the physical robot.
+
+| Measurement | Powered trial |
+|---|---:|
+| Dance frames | 960 of 960 at 50 Hz (19.2 s) |
+| Control window including standing and return | 43.7 s |
+| Peak body tilt during the dance | 5.22° |
+| Missed deadlines, policy / CAN controller | 0 / 0 |
+| Longest time from oldest feedback to target acceptance | 9.33 ms of 20 ms |
+| Drives that confirmed disable after the return to standing | 31 of 31 |
+
+The Jetson ran the [published ONNX](../policies/pocket-funk-floor/README.md)
+on CPU with ONNX Runtime 1.23.2. The lab adapter used the OpenIMU orientation
+to align heading at dance entry while preserving roll and pitch. It reset the
+ten-frame history at each policy switch and blended targets back to the standing
+policy over 10 ticks (0.2 s). Before the powered run, the same build passed a
+full disabled run and a separate test that triggered the 20 ms timeout.
+
+No position targets needed clipping during the dance. During the return to
+standing, the controller clipped 18 left ankle pitch targets and 3 right ankle
+pitch targets. The largest correction was 0.209 rad. All sampled joint positions
+stayed within the configured bounds. The controller also limited two torque
+commands each at the right hip pitch and left shoulder roll motors. Measured
+torque stayed within the feedback limits.
+
+This trial covers one calibrated robot with sling support. Unsupported operation
+remains unverified. The [model contract](../policies/pocket-funk-floor/contract.json)
+retains `hardware_qualified: false`.
